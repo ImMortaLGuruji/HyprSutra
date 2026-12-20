@@ -1,0 +1,8 @@
+{
+  // Waybar uses GTK CSS (@define-color / @var syntax), which triggers false
+  // positives in the standard web CSS validator.
+  "css.validate": false,
+  "Lua.diagnostics.globals": [
+    "hl"
+  ]
+}

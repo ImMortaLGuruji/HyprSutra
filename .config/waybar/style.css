@@ -98,13 +98,13 @@ window#waybar.empty #window {
     margin: 0;
 }
 
-#clock > box,
-#battery > box,
-#pulseaudio > box,
-#network > box,
-#bluetooth > box,
-#custom-settings > box,
-#custom-power > box,
+#clock>box,
+#battery>box,
+#pulseaudio>box,
+#network>box,
+#bluetooth>box,
+#custom-settings>box,
+#custom-power>box,
 #clock label,
 #battery label,
 #pulseaudio label,
