@@ -73,10 +73,46 @@ set_brightness() {
   brightnessctl set "${value}%" >/dev/null 2>&1 || true
 }
 
+hypr_is_lua() {
+  hyprctl eval 'return true' >/dev/null 2>&1
+}
+
 set_option() {
   local key="$1"
   local value="$2"
-  hyprctl keyword "$key" "$value" >/dev/null 2>&1 || true
+  if hypr_is_lua; then
+    case "$key" in
+      animations:enabled)
+        local b; [[ "$value" == "1" ]] && b=true || b=false
+        hyprctl eval "hl.config({ animations = { enabled = ${b} } })" >/dev/null 2>&1 || true
+        ;;
+      decoration:blur:enabled)
+        local b; [[ "$value" == "1" ]] && b=true || b=false
+        hyprctl eval "hl.config({ decoration = { blur = { enabled = ${b} } } })" >/dev/null 2>&1 || true
+        ;;
+      decoration:blur:size)
+        hyprctl eval "hl.config({ decoration = { blur = { size = ${value} } } })" >/dev/null 2>&1 || true
+        ;;
+      decoration:blur:passes)
+        hyprctl eval "hl.config({ decoration = { blur = { passes = ${value} } } })" >/dev/null 2>&1 || true
+        ;;
+      decoration:shadow:enabled)
+        local b; [[ "$value" == "1" ]] && b=true || b=false
+        hyprctl eval "hl.config({ decoration = { shadow = { enabled = ${b} } } })" >/dev/null 2>&1 || true
+        ;;
+    esac
+  else
+    hyprctl keyword "$key" "$value" >/dev/null 2>&1 || true
+  fi
+}
+
+set_monitor_refresh() {
+  local mon="$1" res="$2" hz="$3"
+  if hypr_is_lua; then
+    hyprctl eval "hl.monitor({ output = \"${mon}\", mode = \"${res}@${hz}\", position = \"0x0\", scale = 1, disabled = false })" >/dev/null 2>&1 || true
+  else
+    hyprctl keyword monitor "${mon},${res}@${hz},0x0,1" >/dev/null 2>&1 || true
+  fi
 }
 
 get_option_value() {
@@ -146,7 +182,7 @@ apply_battery_mode() {
   set_option animations:enabled 0
   set_option decoration:blur:enabled 0
   set_option decoration:shadow:enabled 0
-  set_option monitor "${MONITOR_NAME},${MONITOR_RESOLUTION}@${MONITOR_REFRESH_BAT},0x0,1"
+  set_monitor_refresh "$MONITOR_NAME" "$MONITOR_RESOLUTION" "$MONITOR_REFRESH_BAT"
   echo "on" > "$STATE_FILE"
   notify "Eco Mode Enabled" "${MONITOR_REFRESH_BAT} Hz, blur/animations off"
 }
@@ -169,7 +205,7 @@ restore_mode() {
   [[ -n "$blur_passes" ]] && set_option decoration:blur:passes "$blur_passes"
   set_option decoration:blur:enabled "${blur_enabled:-1}"
   set_option decoration:shadow:enabled "${shadow_enabled:-1}"
-  set_option monitor "${MONITOR_NAME},${MONITOR_RESOLUTION}@${MONITOR_REFRESH_AC},0x0,1"
+  set_monitor_refresh "$MONITOR_NAME" "$MONITOR_RESOLUTION" "$MONITOR_REFRESH_AC"
   rm -f "$STATE_FILE" "$SETTINGS_FILE" "$BRIGHTNESS_FILE"
   notify "Performance Mode" "${MONITOR_REFRESH_AC} Hz, visuals restored"
 }

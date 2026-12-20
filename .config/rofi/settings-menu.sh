@@ -60,16 +60,48 @@ notify() {
 
 get_primary_monitor() {
   if command -v hyprctl >/dev/null 2>&1; then
-    hyprctl monitors -j 2>/dev/null | awk -F'"' '/"name": "eDP/{print $4; exit}' || echo "eDP-2"
+    local mon
+    mon=$(hyprctl monitors all -j 2>/dev/null | python3 -c '
+import json, sys
+for m in json.load(sys.stdin):
+    n = m.get("name", "")
+    if n.startswith("eDP"):
+        print(n)
+        break
+' 2>/dev/null || true)
+    printf '%s' "${mon:-eDP-1}"
   else
-    echo "eDP-2"
+    echo "eDP-1"
   fi
 }
 
 get_external_monitor() {
+  local ext=""
   if command -v hyprctl >/dev/null 2>&1; then
-    hyprctl monitors all -j 2>/dev/null | awk -F'"' '/"name": "/ && $4 !~ /^eDP/{print $4; exit}' || true
+    ext=$(hyprctl monitors all -j 2>/dev/null | python3 -c '
+import json, sys
+for m in json.load(sys.stdin):
+    n = m.get("name", "")
+    if n and not n.startswith("eDP"):
+        print(n)
+        break
+' 2>/dev/null || true)
   fi
+  # Fallback to sysfs DRM in case Hyprland omits a disabled connector
+  if [[ -z "$ext" ]]; then
+    for c in /sys/class/drm/card*-*; do
+      [[ -r "$c/status" ]] || continue
+      if [[ "$(cat "$c/status" 2>/dev/null)" == "connected" ]]; then
+        local name
+        name=$(basename "$c" | sed -E 's/^card[0-9]+-//')
+        if [[ "$name" != eDP* ]]; then
+          ext="$name"
+          break
+        fi
+      fi
+    done
+  fi
+  printf '%s' "$ext"
 }
 
 get_dgpu_status() {
@@ -379,9 +411,36 @@ for s in json.load(sys.stdin):
 }
 
 # ─────────────────────── Display & HDMI Submenu ──────────────────────
+hypr_is_lua() {
+  hyprctl eval 'return true' >/dev/null 2>&1
+}
+
+apply_monitor_mode() {
+  local output="$1" mode="$2" pos="$3" scale="${4:-1}" mirror="${5:-}"
+  if hypr_is_lua; then
+    # Always pass `mirror` explicitly ("" clears any previous mirror in Hyprland 0.57+)
+    hyprctl eval "hl.monitor({ output = \"${output}\", mode = \"${mode}\", position = \"${pos}\", scale = ${scale}, mirror = \"${mirror}\", disabled = false })" >/dev/null 2>&1
+  else
+    if [[ -n "$mirror" ]]; then
+      hyprctl keyword monitor "${output},${mode},${pos},${scale},mirror,${mirror}" >/dev/null 2>&1
+    else
+      hyprctl keyword monitor "${output},${mode},${pos},${scale}" >/dev/null 2>&1
+    fi
+  fi
+}
+
+disable_monitor() {
+  local output="$1"
+  if hypr_is_lua; then
+    hyprctl eval "hl.monitor({ output = \"${output}\", disabled = true })" >/dev/null 2>&1
+  else
+    hyprctl keyword monitor "${output},disable" >/dev/null 2>&1
+  fi
+}
+
 get_monitor_modes() {
   local mon="$1"
-  hyprctl monitors -j 2>/dev/null | python3 -c "
+  hyprctl monitors all -j 2>/dev/null | python3 -c "
 import json, sys, re
 target = sys.argv[1]
 for m in json.load(sys.stdin):
@@ -431,36 +490,36 @@ display_menu() {
         [[ -n "$b" ]] && brightnessctl set "$b" >/dev/null 2>&1
         ;;
       *"${min_hz} Hz"*)
-        hyprctl keyword monitor "${internal},${res}@${min_hz},0x0,1" >/dev/null 2>&1
+        apply_monitor_mode "$internal" "${res}@${min_hz}" "0x0" 1
         notify "Display" "${internal} set to ${res} @ ${min_hz} Hz"
         ;;
       *"${max_hz} Hz"*)
-        hyprctl keyword monitor "${internal},${res}@${max_hz},0x0,1" >/dev/null 2>&1
+        apply_monitor_mode "$internal" "${res}@${max_hz}" "0x0" 1
         notify "Display" "${internal} set to ${res} @ ${max_hz} Hz"
         ;;
       *"Extend Right")
-        hyprctl keyword monitor "${internal},${res}@auto,0x0,1" >/dev/null 2>&1
-        hyprctl keyword monitor "${external},preferred,auto-right,1" >/dev/null 2>&1
+        apply_monitor_mode "$internal" "preferred" "0x0" 1
+        apply_monitor_mode "$external" "preferred" "auto-right" 1
         notify "Display" "Extended ${external} to right"
         ;;
       *"Extend Above")
-        hyprctl keyword monitor "${internal},${res}@auto,0x0,1" >/dev/null 2>&1
-        hyprctl keyword monitor "${external},preferred,auto-up,1" >/dev/null 2>&1
+        apply_monitor_mode "$internal" "preferred" "0x0" 1
+        apply_monitor_mode "$external" "preferred" "auto-up" 1
         notify "Display" "Extended ${external} above"
         ;;
       *"Mirror"*)
-        hyprctl keyword monitor "${internal},${res}@auto,0x0,1" >/dev/null 2>&1
-        hyprctl keyword monitor "${external},preferred,auto,1,mirror,${internal}" >/dev/null 2>&1
+        apply_monitor_mode "$internal" "preferred" "0x0" 1
+        apply_monitor_mode "$external" "preferred" "auto" 1 "$internal"
         notify "Display" "Mirroring ${internal} → ${external}"
         ;;
       *"Internal Only"*)
-        hyprctl keyword monitor "${external},disable" >/dev/null 2>&1
-        hyprctl keyword monitor "${internal},${res}@auto,0x0,1" >/dev/null 2>&1
+        disable_monitor "$external"
+        apply_monitor_mode "$internal" "preferred" "0x0" 1
         notify "Display" "${external} disabled (dGPU can sleep)"
         ;;
       *"External Only"*)
-        hyprctl keyword monitor "${external},preferred,0x0,1" >/dev/null 2>&1
-        hyprctl keyword monitor "${internal},disable" >/dev/null 2>&1
+        apply_monitor_mode "$external" "preferred" "0x0" 1
+        disable_monitor "$internal"
         notify "Display" "External only (${external})"
         ;;
     esac
