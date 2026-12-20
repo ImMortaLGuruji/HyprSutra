@@ -26,8 +26,9 @@ configuration {
     font:                        "JetBrains Mono Nerd Font 10";
     background:                  @surface;
     background-alt:              @surface-container;
-    foreground:                  @on-primary-fixed-variant;
+    foreground:                  @on-surface;
     selected:                    @primary;
+    selected-fg:                 @on-primary;
     active:                      @secondary;
     urgent:                      @error;
 }
@@ -72,7 +73,7 @@ inputbar {
     enabled:                     true;
     spacing:                     10px;
     padding:                     100px 40px;
-    background-image:            url("Pictures/Wallpapers/wallhaven-o5zx65.jpg", height);
+    background-image:            url("Pictures/Wallpapers/Serene-Torii.png", height);
     background-image-opacity:    1.0;
     background-color:            transparent;
     text-color:                  @foreground;
@@ -116,7 +117,7 @@ button {
 }
 button selected {
     background-color:            @selected;
-    text-color:                  @foreground;
+    text-color:                  @selected-fg;
 }
 
 /*****----- Listview -----*****/
@@ -162,15 +163,15 @@ element normal.active {
 }
 element selected.normal {
     background-color:            @selected;
-    text-color:                  @foreground;
+    text-color:                  @selected-fg;
 }
 element selected.urgent {
     background-color:            @urgent;
-    text-color:                  @foreground;
+    text-color:                  @selected-fg;
 }
 element selected.active {
-    background-color:            @urgent;
-    text-color:                  @foreground;
+    background-color:            @active;
+    text-color:                  @selected-fg;
 }
 element-icon {
     background-color:            transparent;

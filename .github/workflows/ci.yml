@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bash syntax check
+        run: |
+          bash -n install.sh uninstall.sh \
+            .config/hypr/scripts/battery-mode.sh \
+            .config/rofi/settings-menu.sh \
+            .config/rofi/powermenu.sh \
+            .config/rofi/wallgen-menu.sh \
+            .config/rofi/launchers/type-7/launcher.sh
+
+      - name: Validate Waybar config JSON
+        run: python3 -c 'import json; json.load(open(".config/waybar/config.jsonc"))'
+
+      - name: Validate Lua syntax
+        run: |
+          sudo apt-get update && sudo apt-get install -y lua5.4
+          luac5.4 -p .config/hypr/hyprland.lua

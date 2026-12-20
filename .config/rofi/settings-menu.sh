@@ -379,23 +379,37 @@ for s in json.load(sys.stdin):
 }
 
 # ─────────────────────── Display & HDMI Submenu ──────────────────────
+get_monitor_modes() {
+  local mon="$1"
+  hyprctl monitors -j 2>/dev/null | python3 -c "
+import json, sys, re
+target = sys.argv[1]
+for m in json.load(sys.stdin):
+    if m.get('name') == target:
+        w, h = m.get('width', 1920), m.get('height', 1080)
+        rates = sorted({round(float(r)) for mode in m.get('availableModes', [])
+                        for r in re.findall(r'^%dx%d@([0-9.]+)Hz$' % (w, h), mode)})
+        if not rates:
+            rates = [60]
+        print(f'{w}x{h}|{min(rates)}|{max(rates)}|{round(float(m.get(\"refreshRate\", 60)))}')
+        break
+" "$mon" 2>/dev/null || echo "1920x1080|60|60|60"
+}
+
 display_menu() {
   while true; do
-    local internal external cur_rate cur_bright choice
+    local internal external mode_info res min_hz max_hz cur_hz cur_bright choice
     internal=$(get_primary_monitor)
     external=$(get_external_monitor)
-    cur_rate=$(hyprctl monitors -j 2>/dev/null | python3 -c "
-import json, sys
-for m in json.load(sys.stdin):
-    if m.get('name') == '${internal}':
-        print(f\"{m.get('refreshRate', 0):.0f}Hz\")
-        break
-" 2>/dev/null || echo "?")
+    mode_info=$(get_monitor_modes "$internal")
+    IFS='|' read -r res min_hz max_hz cur_hz <<< "$mode_info"
     cur_bright=$(brightnessctl -m 2>/dev/null | awk -F, '{print $4; exit}' || echo "?")
 
     local options="󰃠  Brightness (${cur_bright})\n"
-    options+="󰔄  Refresh Rate: 60 Hz (Battery)  [now: ${cur_rate}]\n"
-    options+="󰔄  Refresh Rate: 144 Hz (AC)\n"
+    options+="󰔄  Refresh Rate: ${min_hz} Hz (Battery)  [now: ${cur_hz}Hz]\n"
+    if [[ "$max_hz" != "$min_hz" ]]; then
+      options+="󰔄  Refresh Rate: ${max_hz} Hz (AC)\n"
+    fi
     if [[ -n "$external" ]]; then
       options+="󰍺  ${external}: Extend Right\n"
       options+="󰍺  ${external}: Extend Above\n"
@@ -416,32 +430,32 @@ for m in json.load(sys.stdin):
         b=$(printf "10%%\n20%%\n35%%\n50%%\n70%%\n100%%" | rofi_menu "Brightness" || true)
         [[ -n "$b" ]] && brightnessctl set "$b" >/dev/null 2>&1
         ;;
-      *"60 Hz"*)
-        hyprctl keyword monitor "${internal},1920x1080@60,0x0,1" >/dev/null 2>&1
-        notify "Display" "${internal} set to 60 Hz"
+      *"${min_hz} Hz"*)
+        hyprctl keyword monitor "${internal},${res}@${min_hz},0x0,1" >/dev/null 2>&1
+        notify "Display" "${internal} set to ${res} @ ${min_hz} Hz"
         ;;
-      *"144 Hz"*)
-        hyprctl keyword monitor "${internal},1920x1080@144,0x0,1" >/dev/null 2>&1
-        notify "Display" "${internal} set to 144 Hz"
+      *"${max_hz} Hz"*)
+        hyprctl keyword monitor "${internal},${res}@${max_hz},0x0,1" >/dev/null 2>&1
+        notify "Display" "${internal} set to ${res} @ ${max_hz} Hz"
         ;;
       *"Extend Right")
-        hyprctl keyword monitor "${internal},1920x1080@auto,0x0,1" >/dev/null 2>&1
+        hyprctl keyword monitor "${internal},${res}@auto,0x0,1" >/dev/null 2>&1
         hyprctl keyword monitor "${external},preferred,auto-right,1" >/dev/null 2>&1
         notify "Display" "Extended ${external} to right"
         ;;
       *"Extend Above")
-        hyprctl keyword monitor "${internal},1920x1080@auto,0x0,1" >/dev/null 2>&1
+        hyprctl keyword monitor "${internal},${res}@auto,0x0,1" >/dev/null 2>&1
         hyprctl keyword monitor "${external},preferred,auto-up,1" >/dev/null 2>&1
         notify "Display" "Extended ${external} above"
         ;;
       *"Mirror"*)
-        hyprctl keyword monitor "${internal},1920x1080@auto,0x0,1" >/dev/null 2>&1
+        hyprctl keyword monitor "${internal},${res}@auto,0x0,1" >/dev/null 2>&1
         hyprctl keyword monitor "${external},preferred,auto,1,mirror,${internal}" >/dev/null 2>&1
         notify "Display" "Mirroring ${internal} → ${external}"
         ;;
       *"Internal Only"*)
         hyprctl keyword monitor "${external},disable" >/dev/null 2>&1
-        hyprctl keyword monitor "${internal},1920x1080@auto,0x0,1" >/dev/null 2>&1
+        hyprctl keyword monitor "${internal},${res}@auto,0x0,1" >/dev/null 2>&1
         notify "Display" "${external} disabled (dGPU can sleep)"
         ;;
       *"External Only"*)

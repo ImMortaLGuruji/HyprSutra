@@ -1,214 +1,171 @@
 # HyprSutra
 
-### A curated, Fedora-first Hyprland setup for daily use
+### A curated, Fedora-first, battery-efficient Hyprland setup for daily use
 
-**HyprSutra** is a structured Hyprland environment designed specifically for Fedora laptops.
-It focuses on stability, reproducibility, and daily usability not just aesthetics.
+**HyprSutra** is a structured Hyprland environment designed for Fedora laptops.
+It focuses on stability, battery efficiency, hardware awareness, and reproducibility — not just aesthetics.
 
-Boot into a complete desktop with notifications, audio controls, network applets, lock/idle management, and a consistent theme.
+Boot into a complete Wayland desktop with a **unified zero-idle-RAM Settings Hub** (Wi-Fi, Bluetooth, Audio, Display/HDMI, Power/GPU), dynamic Matugen theming, notifications, lock/idle management, and hybrid-GPU power tuning.
 
 ---
 
-## 🧭 Philosophy
+## Philosophy
 
-“Sutra” means principles or structured guidelines.
-
-HyprSutra is built on three core principles:
+"Sutra" means principles or structured guidelines.
 
 * Minimal but complete
-* Hardware-aware
+* Hardware-aware & battery-first
 * Reproducible and debuggable
 
-This is not a black-box rice.
-It is a system you understand and control.
-
 ---
 
-## 🧩 Product Overview
+## Stack Overview
 
-* **Compositor**: Hyprland with sensible, laptop-friendly defaults
-* **UI Shell**: Waybar, Rofi, Kitty, Matugen-driven theming
+* **Compositor**: Hyprland (`0.57+` Lua config in `.config/hypr/hyprland.lua`, legacy `.config/hypr/hyprland.conf` kept as fallback)
+* **Bar & Theme**: Waybar, Rofi, Kitty, Matugen dynamic theming (`wallgen`)
+* **Settings Hub**: Unified Rofi Control Center (`Super + I` / `Super + ,` / Waybar gear icon) with hybrid fallback to GUI tools (`nm-connection-editor`, `blueman-manager`, `pavucontrol`, `gnome-control-center`)
 * **Notifications**: Mako
-* **Screenshots**: Swappy
-* **Lock & Idle**: hypridle + hyprlock
-* **Applets**: NetworkManager + Bluetooth integration
-* **Wallpaper Engine**: `wallgen` helper for dynamic recoling
-
-Designed to boot directly into a complete daily-use Wayland desktop.
+* **Screenshots**: `grim` + `slurp` + `swappy` (`Print`)
+* **Lock & Idle**: `hypridle` (dim 2.5m, lock 4m, DPMS off 5m, suspend 15m) + `hyprlock`
+* **Wallpaper Engine**: `awww` (formerly `swww`) + `wallgen` helper
+* **Power Management**: `tlp` + `amd-pstate-epp` / runtime PM + automatic eco/refresh switching
 
 ---
 
-## ✨ Highlights
+## Highlights
 
-* Hyprland autostart configuration in `.config/hypr/hyprland.conf`
-* Matugen templates in `.config/matugen/templates`
-* Waybar layout in `.config/waybar/config.jsonc`
-* Rofi launcher theme in `.config/rofi/launchers/type-7`
-* Custom power menu (`lock / sleep / reboot / shutdown`)
-* Idle and lock configs in `.config/hypr/hypridle.conf`
-* Notifications configured via Mako
-* Screenshot workflow via Swappy
-* Idempotent installer (safe to re-run)
-* Automatic log file generation on failure
+* **Hybrid GPU aware (AMD/Intel + NVIDIA):** Pins Hyprland's primary renderer to the integrated GPU using **colon-free udev symlinks** (`/dev/dri/hyprsutra-igpu` and `/dev/dri/hyprsutra-dgpu`), keeping the discrete NVIDIA GPU available for external HDMI while allowing **D3cold sleep** on battery.
+* **No global NVIDIA env traps:** Avoids setting global `GBM_BACKEND=nvidia-drm` / `__GLX_VENDOR_LIBRARY_NAME=nvidia` on hybrid laptops.
+* **Auto-detected monitors & network:** Waybar auto-detects any active Wi-Fi/Ethernet interface; `install.sh` generates `~/.config/hypr/monitors.lua` and `~/.config/hyprsutra/config.env`; `settings-menu.sh` and `battery-mode.sh` read native resolutions and refresh rates dynamically from `hyprctl monitors -j`.
+* **Idempotent installer & clean rollback:** Safe to re-run, backs up overwritten configs to `~/.config.backup-YYYYMMDDHHMMSS`, and includes `./uninstall.sh`.
 
 ---
 
-## 🖥 Requirements
+## Requirements
 
-* Fedora 39 or newer (tested on Fedora 43)
-* Wayland-capable GPU
-* A display manager with a Hyprland session available
-
----
-
-## ⚙ Compatibility & Hardware Awareness
-
-HyprSutra is designed to work on any Fedora laptop, but a few values are hardware dependent:
-
-### Display
-
-Configurable:
-
-* `MONITOR_NAME`
-* `MONITOR_RESOLUTION`
-* `MONITOR_REFRESH_BAT`
-* `MONITOR_REFRESH_AC`
-
-The default Hyprland setup keeps the laptop panel explicit and mirrors any
-extra connected display, so HDMI outputs clone the main screen instead of
-creating a separate extended desktop.
-
-### Network
-
-Waybar defaults to `wlp4s0` (change if your Wi-Fi interface differs).
-
-### GPU
-
-`GPU_VENDOR=auto` detects:
-
-* NVIDIA
-* AMD
-* Intel
-
-NVIDIA users can enable RPM Fusion drivers and Wayland overrides.
-
-### Power Detection
-
-Refresh switching uses `power_supply` entries of type `Mains`.
-If your system does not expose a Mains entry, battery tuning can be disabled.
-
-Once these values are set, the installer is hardware-independent and safe to run on any Fedora laptop.
+* Fedora 39 or newer (**tested on Fedora 45 / Hyprland 0.57.2**)
+* Wayland-capable GPU (single or hybrid)
+* A display manager with a Hyprland session available (GDM, SDDM, etc.)
 
 ---
 
-## 🚀 Quick Start
-
-From a fresh Fedora install:
+## Quick Start
 
 ```bash
+git clone https://github.com/ImMortaLGuruji/HyprSutra.git
+cd HyprSutra
 chmod +x install.sh
 ./install.sh
 ```
 
-Run as your regular user (do not use root).
+Run as your regular user (do not use `sudo`).
 
 Then:
 
-1. Log out
-2. Choose the Hyprland session in your display manager
-3. Set a wallpaper and recolor the system:
+1. **If you have Secure Boot enabled + an NVIDIA GPU:** Enroll the akmods MOK signing key so the proprietary `nvidia` module loads (otherwise Linux falls back to `nouveau` and the dGPU cannot enter D3cold):
+   ```bash
+   sudo kmodgenca -a
+   sudo mokutil --import /etc/pki/akmods/certs/public_key.der
+   sudo akmods --force --rebuild
+   ```
+   Reboot and choose **Enroll MOK → Continue → Yes → enter your password**.
+2. Log out and select the **Hyprland** session in your display manager.
+3. Set a wallpaper and dynamically recolor the desktop:
+   ```bash
+   wallgen ~/Pictures/Wallpapers/Serene-Torii.png
+   ```
 
-```bash
-wallgen ~/Pictures/Wallpapers/image-name.png
-```
-
-`wallgen` will:
-
-* Start `swww` if needed
-* Update Rofi background
-* Recolor UI via Matugen
-* Print a single-line success/failure message
-
-After installation, follow the validation checklist in `TEST_PLAN.md`.
+After installation, follow the validation checklist in [TEST_PLAN.md](TEST_PLAN.md).
 
 ---
 
-## 🔧 Installer Switches
+## Keybindings
 
-Pass these as environment variables before running `./install.sh`:
+| Shortcut | Action |
+| :--- | :--- |
+| `Super + Return` | Terminal (`kitty`) |
+| `Super + M` | App launcher (`rofi`) |
+| `Super + I` / `Super + ,` | **Settings Hub** (Wi-Fi, Bluetooth, Audio, Display/HDMI, Power, GUI Settings) |
+| `Super + W` | Wallpaper & Matugen theme picker |
+| `Super + P` | Power menu (`Lock / Sleep / Reboot / Shutdown`) |
+| `Super + Shift + B` | Toggle Eco / Battery Mode (lowest Hz, blur/animations off) |
+| `Super + L` | Lock screen (`hyprlock`) |
+| `Super + Q` | Close active window |
+| `Super + F` | File manager (`nautilus`) |
+| `Super + B` | Browser (Chrome → Chromium → Firefox fallback) |
+| `Super + C` | IDE (VS Code → Codium → `nvim` fallback) |
+| `Super + V` | Toggle floating |
+| `Super + 1..0` | Switch workspace (`+ Shift` moves window) |
+| `Print` | Region screenshot → `swappy` |
 
-* `INSTALL_CHROME=true|false` (default: true)
-* `INSTALL_VSCODE=true|false` (default: true)
-* `INSTALL_MATUGEN_METHOD=cargo|skip`
-* `SYSTEM_UPGRADE=true|false`
-* `INSTALL_WEAK_DEPS=true|false`
-* `INSTALL_NERD_FONT=true|false`
-* `ENABLE_BATTERY_TUNING=true|false`
-* `MONITOR_NAME`
-* `MONITOR_RESOLUTION`
-* `MONITOR_REFRESH_BAT`
-* `MONITOR_REFRESH_AC`
-* `GPU_VENDOR=auto|nvidia|amd|intel|unknown`
-* `ENABLE_NVIDIA_ENV=false`
+---
+
+## Customization
+
+Edit **`~/.config/hyprsutra/config.env`** to tweak defaults in one place:
+
+```bash
+MONITOR_NAME="auto"          # or e.g. "eDP-1"
+MONITOR_RESOLUTION="auto"    # or e.g. "1920x1080"
+MONITOR_REFRESH_BAT="auto"   # lowest available Hz
+MONITOR_REFRESH_AC="auto"    # highest available Hz
+TARGET_BRIGHTNESS=35         # eco mode brightness cap (%)
+```
+
+For multi-monitor tweaks, edit `~/.config/hypr/monitors.lua`.
+
+---
+
+## Installer Switches
+
+Pass environment variables before running `./install.sh`:
+
+* `INSTALL_CHROME=true|false` (default: `false`)
+* `INSTALL_VSCODE=true|false` (default: `false`)
+* `INSTALL_MATUGEN_METHOD=cargo|skip` (default: `cargo`)
+* `INSTALL_NERD_FONT=true|false` (default: `true`)
+* `ENABLE_BATTERY_TUNING=true|false` (default: `true`, replaces `tuned` with `tlp`)
+* `AUTO_DISABLE_BT_ON_BAT=true|false` (default: `false`)
+* `MONITOR_NAME=auto|<connector>`
+* `MONITOR_RESOLUTION=1920x1080`
+* `MONITOR_REFRESH_BAT=60`
+* `MONITOR_REFRESH_AC=144`
+* `EXTERNAL_MONITOR_MODE=extend|mirror|disable` (default: `extend`)
+* `GPU_VENDOR=auto|hybrid-nvidia|nvidia|amd-intel|unknown`
+* `ENABLE_NVIDIA_ENV=auto|true|false` (auto-disabled on hybrid laptops)
+* `SYSTEM_UPGRADE=true|false` (default: `false`)
+* `INSTALL_WEAK_DEPS=true|false` (default: `false`)
 * `DRY_RUN=true`
 
 ---
 
-## 📋 Daily-Use Checklist
+## Repo Layout
 
-* Wi-Fi and VPN via NetworkManager applet
-* Bluetooth pairing via Blueman
-* Notifications through Mako
-* Audio/mic keys integrated with Waybar
-* Screen lock with `Super + L`
-* Idle lock after 5 minutes
-* Screenshot with `Print` → edit in Swappy
-
----
-
-## 🗂 Repo Layout
-
-* Hyprland → `.config/hypr`
+* Hyprland → `.config/hypr` (`hyprland.lua`, legacy `hyprland.conf`, `hypridle.conf`, `hyprlock.conf`, `gpu-env.conf`, `scripts/battery-mode.sh`)
 * Waybar → `.config/waybar`
-* Rofi → `.config/rofi`
+* Rofi → `.config/rofi` (`settings-menu.sh`, `powermenu.sh`, `wallgen-menu.sh`, `launchers/type-7/`)
 * Kitty → `.config/kitty`
 * Matugen → `.config/matugen`
+* Mako → `.config/mako`
 * Swappy → `.config/swappy`
 * Wallpapers → `Wallpapers/`
-* Wallpaper helper → `~/.local/bin/wallgen`
-
-All configs sync from this repo’s `.config/` into `~/.config/`.
+* Installer / Rollback → `install.sh`, `uninstall.sh`
 
 ---
 
-## 🔄 Uninstall / Rollback
+## Uninstall / Rollback
 
-HyprSutra backs up overwritten configs automatically.
+Run:
 
-To restore:
+```bash
+chmod +x uninstall.sh
+./uninstall.sh
+```
 
-1. Locate latest backup folder
-   `~/.config.backup-YYYYMMDDHHMMSS`
-2. Copy contents back into `~/.config`
-
-Packages can be removed via `dnf`.
+It restores the latest `~/.config.backup-*` directory, removes HyprSutra systemd/udev rules and helpers, and optionally restores Fedora's default `tuned` power daemon.
 
 ---
 
-## 🧠 Why HyprSutra?
+## License
 
-Because ricing should not be:
-
-* Fragile
-* Bloated
-* Black-boxed
-
-It should be:
-
-* Structured
-* Minimal
-* Understandable
-* Reproducible
-
-HyprSutra is not just a theme.
-It is a system layer for Fedora + Hyprland.
+[MIT](LICENSE)

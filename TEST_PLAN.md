@@ -1,153 +1,50 @@
-# Fedora Hyprland Post-Install Test Plan
+# HyprSutra Post-Install Test Plan
 
-Use this after reboot. Verify each item in order and mark Pass/Fail.
+Use this after rebooting into Hyprland. Verify each item in order.
 
-## 0) Session + baseline
+## 0) Session & Baseline
 - [ ] Login screen shows a **Hyprland** session.
-- [ ] Hyprland starts without crashing.
-- [ ] Waybar is visible.
-- [ ] Rofi opens with `Super+M`.
-- [ ] Terminal opens with `Super+Enter`.
-- [ ] Power menu opens from the ⏻ tile.
+- [ ] Hyprland starts without crashing and `hyprctl configerrors` is empty.
+- [ ] Waybar is visible on all connected monitors.
+- [ ] `Super + M` opens Rofi launcher.
+- [ ] `Super + I` / `Super + ,` (or Waybar gear icon) opens the **Settings Hub**.
+- [ ] `Super + Return` opens Kitty with Matugen colours.
+- [ ] Power menu opens from the power icon or `Super + P`.
 
-Expected:
-- No crash loops.
-- Top bar visible with workspace/window modules.
+## 1) Core Input & Keybinds
+- [ ] `Super + Q` closes active window.
+- [ ] `Super + F` opens Nautilus.
+- [ ] `Super + B` opens browser (Chrome/Chromium/Firefox fallback).
+- [ ] `Super + C` opens IDE (VS Code/Codium/`nvim` fallback).
+- [ ] `Super + 1..0` switches workspaces; `Super + Shift + 1..0` moves windows.
 
----
+## 2) Settings Hub (Wi-Fi, Bluetooth, Audio, Display, Power)
+- [ ] Unselected rows in Rofi are clearly readable with high contrast.
+- [ ] Wi-Fi submenu toggles radio, scans, and connects/disconnects via `nmcli`.
+- [ ] Bluetooth submenu toggles power and connects/disconnects paired devices via `bluetoothctl`.
+- [ ] Audio submenu adjusts volume, mutes speaker/mic, and switches output/input devices.
+- [ ] Display submenu shows detected native resolution & min/max refresh rates and switches HDMI layouts.
+- [ ] Full GUI Settings submenu opens `gnome-control-center` / `nm-connection-editor` / `blueman-manager` / `pavucontrol`.
 
-## 1) Core input and keybinds
-- [ ] `Super+Q` closes active window.
-- [ ] `Super+F` opens Nautilus.
-- [ ] `Super+B` opens browser.
-- [ ] `Super+C` opens VS Code (if installed).
-- [ ] `Super+1..0` switches workspaces.
-- [ ] `Super+Shift+1..0` moves windows between workspaces.
+## 3) Notifications & Screenshots
+- [ ] `mako` starts automatically and displays notifications.
+- [ ] `Print` captures a region and opens `swappy` (saves to `~/Pictures/Screenshots`).
 
-Expected:
-- All binds respond immediately.
+## 4) Wallpaper & Dynamic Theming (`wallgen`)
+- [ ] Run `wallgen ~/Pictures/Wallpapers/Serene-Torii.png` (prints `wallgen: success`).
+- [ ] `awww` updates the wallpaper; Hyprland borders, Waybar, Rofi, and Kitty update colours.
+- [ ] Invalid path prints a single-line failure message.
 
----
+## 5) Lock & Idle
+- [ ] `Super + L` locks screen via `hyprlock`.
+- [ ] Backlight dims at ~2.5 min, locks at ~4 min, DPMS off at ~5 min, suspends at ~15 min.
 
-## 2) Network and connectivity
-- [ ] Left-click Wi‑Fi tile opens NetworkManager UI.
-- [ ] Right-click Wi‑Fi tile opens `nmtui`.
-- [ ] Can connect/disconnect Wi‑Fi from NetworkManager UI.
-- [ ] VPN profile can be toggled from NetworkManager UI (if configured).
-
-Expected:
-- Waybar network module updates.
-- No stuck “disconnected” state after connecting.
-
----
-
-## 3) Bluetooth
-- [ ] Bluetooth service is active.
-- [ ] Blueman applet is visible.
-- [ ] Pair a Bluetooth device.
-- [ ] Waybar Bluetooth module reflects connected device.
-
-Expected:
-- Device pairs and reconnects successfully.
-
----
-
-## 4) Audio + media keys
-- [ ] Volume up/down keys work.
-- [ ] Mute and mic mute keys work.
-- [ ] `playerctl` media keys (play/pause/next/prev) work in browser/player.
-- [ ] Clicking audio module opens `pavucontrol`.
-
-Expected:
-- Waybar volume status updates correctly.
-
----
-
-## 5) Notifications
-- [ ] Mako starts automatically.
-- [ ] Trigger a notification (e.g., from browser/system app).
-
-Expected:
-- Notification appears with configured style and disappears normally.
-
----
-
-## 6) Wallpaper + theming (`wallgen`)
-- [ ] Run `wallgen` with a valid wallpaper path.
-- [ ] It prints exactly one success line.
-- [ ] Hyprland/Waybar/Rofi theme colors update.
-- [ ] Rofi launcher background updates to selected wallpaper.
-
-Negative checks:
-- [ ] Invalid path returns one-line failure reason.
-
-Expected:
-- No verbose logs.
-- One-line success/failure output only.
-
----
-
-## 7) Screenshot workflow
-- [ ] Press `Print`.
-- [ ] Select a region.
-- [ ] Swappy opens with captured image.
-- [ ] Default save location is `~/Pictures/Screenshots`.
-
-Expected:
-- Screenshot path/workflow works without errors.
-
----
-
-## 8) Lock and idle
-- [ ] `Super+L` locks screen via Hyprlock.
-- [ ] Idle lock triggers around 5 minutes.
-- [ ] Display powers off around 10 minutes idle, wakes on input.
-
-Expected:
-- Unlock works reliably.
-- No black screen lockout after wake.
-
----
-
-## 9) Battery and refresh automation (if enabled)
-- [ ] `tlp` service is active.
-- [ ] AC plug/unplug triggers refresh profile switch.
-- [ ] No errors from `hypr-refresh.service`.
-- [ ] Connecting an HDMI display mirrors the laptop panel.
-
-Expected:
-- Service runs cleanly and monitor refresh changes as configured. If auto switching fails, verify manual switch with `/usr/local/bin/hypr-refresh.sh`.
-- HDMI-connected displays should clone the internal screen by default.
-
----
-
-## 10) XDG portals and desktop integration
-- [ ] Screen sharing picker works in browser/app.
-- [ ] Clipboard copy/paste works across apps.
-- [ ] File picker works normally in browser and VS Code.
-
-Expected:
-- No portal permission loops.
-
----
-
-## 11) Optional GPU checks
-### NVIDIA path
-- [ ] Driver modules loaded.
-- [ ] Wayland session remains stable.
-
-### AMD/Intel path
-- [ ] No rendering artifacts.
-- [ ] Smooth compositor behavior.
-
----
-
-## 12) Final sign-off
-- [ ] Reboot once more and confirm autostart apps (Waybar, applets, mako, hypridle) return.
-- [ ] No recurring errors in latest installer/runtime logs.
-
-If any item fails, capture:
-1) exact step,
-2) observed behavior,
-3) expected behavior,
-4) relevant log snippet.
+## 6) Battery, TLP & Hybrid GPU
+- [ ] `tlp.service` is active; `tuned` and `power-profiles-daemon` are masked/inactive.
+- [ ] Unplugging AC triggers Eco Mode (`battery-mode.sh on`: lowest Hz, blur/animations off, dims only if brighter than `TARGET_BRIGHTNESS`).
+- [ ] Plugging AC restores Performance Mode (`battery-mode.sh off`).
+- [ ] On hybrid NVIDIA laptops:
+  - [ ] `/dev/dri/hyprsutra-igpu` and `/dev/dri/hyprsutra-dgpu` symlinks exist.
+  - [ ] `lsmod | grep -E 'nvidia|nouveau'` shows `nvidia` (not `nouveau`).
+  - [ ] With external HDMI unplugged, `cat /sys/bus/pci/devices/0000:01:00.0/power/runtime_status` (your dGPU PCI ID) reaches `suspended`.
+  - [ ] Plugging in HDMI extends the desktop cleanly.

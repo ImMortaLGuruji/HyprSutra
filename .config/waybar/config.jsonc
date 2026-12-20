@@ -48,8 +48,7 @@
 	"hyprland/workspaces": {
 		"format": "{name}",
 		"persistent-workspaces": {
-			"*": 5,
-			"HDMI-A-1": 3
+			"*": 5
 		}
 	},
 	"hyprland/window": {
@@ -82,7 +81,6 @@
 		]
 	},
 	"network": {
-		"interface": "wlp4s0",
 		"interval": 15,
 		"format": "{ifname}",
 		"format-wifi": "{essid} ",

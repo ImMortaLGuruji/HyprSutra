@@ -5,11 +5,56 @@ STATE_DIR="$HOME/.cache/hypr"
 STATE_FILE="$STATE_DIR/battery-mode"
 BRIGHTNESS_FILE="$STATE_DIR/battery-brightness"
 SETTINGS_FILE="$STATE_DIR/battery-mode-settings"
-TARGET_BRIGHTNESS=35
-MONITOR_NAME="${MONITOR_NAME:-eDP-1}"
-MONITOR_RESOLUTION="${MONITOR_RESOLUTION:-1920x1080}"
-MONITOR_REFRESH_BAT="${MONITOR_REFRESH_BAT:-60}"
-MONITOR_REFRESH_AC="${MONITOR_REFRESH_AC:-144}"
+
+# Allow optional user overrides via ~/.config/hyprsutra/config.env
+USER_ENV="$HOME/.config/hyprsutra/config.env"
+# shellcheck source=/dev/null
+[[ -f "$USER_ENV" ]] && source "$USER_ENV"
+
+TARGET_BRIGHTNESS="${TARGET_BRIGHTNESS:-35}"
+MONITOR_NAME="${MONITOR_NAME:-auto}"
+MONITOR_RESOLUTION="${MONITOR_RESOLUTION:-auto}"
+MONITOR_REFRESH_BAT="${MONITOR_REFRESH_BAT:-auto}"
+MONITOR_REFRESH_AC="${MONITOR_REFRESH_AC:-auto}"
+
+detect_monitor_defaults() {
+  if ! command -v hyprctl >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+    [[ "$MONITOR_NAME" == "auto" ]] && MONITOR_NAME="eDP-1"
+    [[ "$MONITOR_RESOLUTION" == "auto" ]] && MONITOR_RESOLUTION="preferred"
+    [[ "$MONITOR_REFRESH_BAT" == "auto" ]] && MONITOR_REFRESH_BAT="60"
+    [[ "$MONITOR_REFRESH_AC" == "auto" ]] && MONITOR_REFRESH_AC="auto"
+    return
+  fi
+
+  local info name res min_hz max_hz
+  info=$(hyprctl monitors -j 2>/dev/null | python3 -c "
+import json, sys, re
+target = sys.argv[1]
+mons = json.load(sys.stdin)
+chosen = None
+for m in mons:
+    if target != 'auto' and m.get('name') == target:
+        chosen = m
+        break
+if not chosen:
+    chosen = next((m for m in mons if str(m.get('name','')).startswith('eDP')), mons[0] if mons else None)
+if chosen:
+    w, h = chosen.get('width', 1920), chosen.get('height', 1080)
+    rates = sorted({round(float(r)) for mode in chosen.get('availableModes', [])
+                    for r in re.findall(r'^%dx%d@([0-9.]+)Hz$' % (w, h), mode)})
+    if not rates:
+        rates = [60]
+    print(f\"{chosen.get('name','eDP-1')}|{w}x{h}|{min(rates)}|{max(rates)}\")
+" "$MONITOR_NAME" 2>/dev/null || true)
+
+  if [[ -n "$info" ]]; then
+    IFS='|' read -r name res min_hz max_hz <<< "$info"
+    [[ "$MONITOR_NAME" == "auto" ]] && MONITOR_NAME="$name"
+    [[ "$MONITOR_RESOLUTION" == "auto" ]] && MONITOR_RESOLUTION="$res"
+    [[ "$MONITOR_REFRESH_BAT" == "auto" ]] && MONITOR_REFRESH_BAT="$min_hz"
+    [[ "$MONITOR_REFRESH_AC" == "auto" ]] && MONITOR_REFRESH_AC="$max_hz"
+  fi
+}
 
 mkdir -p "$STATE_DIR"
 
@@ -88,6 +133,7 @@ set_hypr_signature() {
 apply_battery_mode() {
   local current
   set_hypr_signature
+  detect_monitor_defaults
   save_settings
   current=$(get_current_brightness || echo "")
   if [[ -n "$current" && "$current" =~ ^[0-9]+$ ]]; then
@@ -102,12 +148,13 @@ apply_battery_mode() {
   set_option decoration:shadow:enabled 0
   set_option monitor "${MONITOR_NAME},${MONITOR_RESOLUTION}@${MONITOR_REFRESH_BAT},0x0,1"
   echo "on" > "$STATE_FILE"
-  notify "Eco Mode Enabled" "60 Hz, blur/animations off"
+  notify "Eco Mode Enabled" "${MONITOR_REFRESH_BAT} Hz, blur/animations off"
 }
 
 restore_mode() {
   local animations blur_enabled blur_size blur_passes shadow_enabled
   set_hypr_signature
+  detect_monitor_defaults
   if [[ -f "$BRIGHTNESS_FILE" ]]; then
     set_brightness "$(cat "$BRIGHTNESS_FILE")"
   fi
@@ -124,7 +171,7 @@ restore_mode() {
   set_option decoration:shadow:enabled "${shadow_enabled:-1}"
   set_option monitor "${MONITOR_NAME},${MONITOR_RESOLUTION}@${MONITOR_REFRESH_AC},0x0,1"
   rm -f "$STATE_FILE" "$SETTINGS_FILE" "$BRIGHTNESS_FILE"
-  notify "Performance Mode" "144 Hz, visuals restored"
+  notify "Performance Mode" "${MONITOR_REFRESH_AC} Hz, visuals restored"
 }
 
 case "${1:-toggle}" in
