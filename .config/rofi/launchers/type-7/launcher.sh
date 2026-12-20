@@ -3,7 +3,7 @@
 dir="$HOME/.config/rofi/launchers/type-7"
 theme='style-7'
 
-current_wall=$(swww query 2>/dev/null | awk -F 'image: ' '/image: /{print $2; exit}')
+current_wall=$( (awww query || swww query) 2>/dev/null | awk -F 'image: ' '/image: /{print $2; exit}' || true)
 theme_bg_str=""
 if [[ -n "$current_wall" ]]; then
     current_wall_escaped=$(printf '%s\n' "$current_wall" | sed 's/["\\]/\\&/g')

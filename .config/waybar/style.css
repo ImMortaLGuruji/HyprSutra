@@ -3,8 +3,8 @@
 * {
     border: none;
     border-radius: 0;
-    font-family: "SF Pro Display", "JetBrainsMono Nerd Font", Helvetica, Arial, sans-serif;
-    font-size: 1rem;
+    font-family: "JetBrainsMono Nerd Font", "SF Pro Display", Helvetica, Arial, sans-serif;
+    font-size: 0.95rem;
     min-height: 0;
 }
 
@@ -16,69 +16,101 @@ window#waybar {
 tooltip {
     background: @background;
     border: 1px solid rgba(100, 114, 125, 0.5);
+    border-radius: 12px;
 }
 
 tooltip label {
     background: @primary_container;
     color: @on_primary_container;
-    padding: 6px 18px 6px 10px;
+    padding: 6px 12px;
+    border-radius: 12px;
 }
 
 #workspaces button {
-    padding: 5px 14px 5px;
-    margin: 6px;
-    border-radius: 10px;
+    min-width: 30px;
+    padding: 5px 10px;
+    margin: 6px 4px;
+    border-radius: 999px;
     background: @primary;
     color: @on_primary;
 }
 
 #workspaces button.active {
-    padding: 5px 20px 5px;
-    margin: 6px;
-    border-radius: 20px;
+    min-width: 44px;
+    padding: 5px 14px;
+    margin: 6px 4px;
+    border-radius: 999px;
     background: @primary_container;
     color: @on_primary_container;
 }
 
 #clock,
-#hyprland-window,
 #battery,
 #pulseaudio,
 #network,
 #bluetooth,
+#custom-settings,
 #custom-power {
-    padding: 6px 12px;
-    margin: 6px;
-    border-radius: 100px;
+    padding: 5px 14px;
+    margin: 6px 4px;
+    border-radius: 999px;
     background-color: @primary;
     color: @on_primary;
 }
 
+/* Square-centered circular pills for icon-only buttons */
+#custom-power,
+#custom-settings {
+    min-width: 30px;
+    padding: 5px 4px 5px 0;
+}
+
+/* Compensate for Nerd Font right-side icon overhang on every pill */
+#bluetooth,
+#battery {
+    padding: 5px 18px 5px 14px;
+}
+
+#network,
+#pulseaudio {
+    padding: 5px 22px 5px 14px;
+}
+
+#custom-power {
+    margin-left: 8px;
+}
+
+#battery {
+    margin-right: 8px;
+}
+
 #window {
-    padding: 5px 10px 5px;
-    margin: 6px;
-    border-radius: 20px;
+    padding: 5px 14px;
+    margin: 6px 4px;
+    border-radius: 999px;
     background: @primary_container;
     color: @on_primary_container;
 }
 
-#custom-power {
-    padding-right: 15px;
+window#waybar.empty #window {
+    background: transparent;
+    padding: 0;
+    margin: 0;
 }
 
 #clock > box,
-#hyprland-window > box,
 #battery > box,
 #pulseaudio > box,
 #network > box,
 #bluetooth > box,
+#custom-settings > box,
 #custom-power > box,
 #clock label,
-#hyprland-window label,
 #battery label,
 #pulseaudio label,
 #network label,
 #bluetooth label,
+#custom-settings label,
 #custom-power label {
     padding: 0;
     margin: 0;

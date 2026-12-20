@@ -5,25 +5,27 @@ STATE_DIR="$HOME/.cache/hypr"
 STATE_FILE="$STATE_DIR/battery-mode"
 BRIGHTNESS_FILE="$STATE_DIR/battery-brightness"
 SETTINGS_FILE="$STATE_DIR/battery-mode-settings"
+TARGET_BRIGHTNESS=35
+MONITOR_NAME="${MONITOR_NAME:-eDP-1}"
+MONITOR_RESOLUTION="${MONITOR_RESOLUTION:-1920x1080}"
+MONITOR_REFRESH_BAT="${MONITOR_REFRESH_BAT:-60}"
+MONITOR_REFRESH_AC="${MONITOR_REFRESH_AC:-144}"
 
 mkdir -p "$STATE_DIR"
 
+notify() {
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "Battery Mode" "$1" "${2:-}" >/dev/null 2>&1 || true
+  fi
+}
+
 get_current_brightness() {
-  brightnessctl -m | awk -F, '{print $4}' | tr -d '%'
+  brightnessctl -m 2>/dev/null | awk -F, '{print $4; exit}' | tr -d '%'
 }
 
 set_brightness() {
   local value="$1"
   brightnessctl set "${value}%" >/dev/null 2>&1 || true
-}
-
-set_animations() {
-  local value="$1"
-  if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-    hyprctl keyword animations:enabled "$value" >/dev/null 2>&1 || true
-    return
-  fi
-  hyprctl keyword animations:enabled "$value" >/dev/null 2>&1 || true
 }
 
 set_option() {
@@ -35,6 +37,18 @@ set_option() {
 get_option_value() {
   local key="$1"
   hyprctl getoption "$key" 2>/dev/null | awk '/(int|float):/ {print $2; exit}'
+}
+
+is_on_ac() {
+  local ps
+  for ps in /sys/class/power_supply/*; do
+    [[ -f "$ps/type" ]] || continue
+    if grep -qi "mains" "$ps/type"; then
+      [[ "$(cat "$ps/online" 2>/dev/null || echo 0)" == "1" ]]
+      return
+    fi
+  done
+  return 0
 }
 
 save_settings() {
@@ -60,6 +74,9 @@ load_setting() {
 }
 
 set_hypr_signature() {
+  if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    return
+  fi
   local runtime_dir sig_dir
   runtime_dir="/run/user/$(id -u)"
   sig_dir=$(ls -1d "$runtime_dir"/hypr/* 2>/dev/null | head -n1 || true)
@@ -73,14 +90,19 @@ apply_battery_mode() {
   set_hypr_signature
   save_settings
   current=$(get_current_brightness || echo "")
-  if [[ -n "$current" ]]; then
+  if [[ -n "$current" && "$current" =~ ^[0-9]+$ ]]; then
     echo "$current" > "$BRIGHTNESS_FILE"
+    # Only dim if brighter than target; never bump a dim screen up.
+    if (( current > TARGET_BRIGHTNESS )); then
+      set_brightness "$TARGET_BRIGHTNESS"
+    fi
   fi
-  set_brightness 40
-  set_animations 0
+  set_option animations:enabled 0
   set_option decoration:blur:enabled 0
   set_option decoration:shadow:enabled 0
+  set_option monitor "${MONITOR_NAME},${MONITOR_RESOLUTION}@${MONITOR_REFRESH_BAT},0x0,1"
   echo "on" > "$STATE_FILE"
+  notify "Eco Mode Enabled" "60 Hz, blur/animations off"
 }
 
 restore_mode() {
@@ -95,25 +117,14 @@ restore_mode() {
   blur_passes=$(load_setting blur_passes)
   shadow_enabled=$(load_setting shadow_enabled)
 
-  if [[ -n "$animations" ]]; then
-    set_animations "$animations"
-  else
-    set_animations 1
-  fi
-  if [[ -n "$blur_size" ]]; then
-    set_option decoration:blur:size "$blur_size"
-  fi
-  if [[ -n "$blur_passes" ]]; then
-    set_option decoration:blur:passes "$blur_passes"
-  fi
-  if [[ -n "$blur_enabled" ]]; then
-    set_option decoration:blur:enabled "$blur_enabled"
-  fi
-  if [[ -n "$shadow_enabled" ]]; then
-    set_option decoration:shadow:enabled "$shadow_enabled"
-  fi
-  rm -f "$STATE_FILE"
-  rm -f "$SETTINGS_FILE"
+  set_option animations:enabled "${animations:-1}"
+  [[ -n "$blur_size" ]] && set_option decoration:blur:size "$blur_size"
+  [[ -n "$blur_passes" ]] && set_option decoration:blur:passes "$blur_passes"
+  set_option decoration:blur:enabled "${blur_enabled:-1}"
+  set_option decoration:shadow:enabled "${shadow_enabled:-1}"
+  set_option monitor "${MONITOR_NAME},${MONITOR_RESOLUTION}@${MONITOR_REFRESH_AC},0x0,1"
+  rm -f "$STATE_FILE" "$SETTINGS_FILE" "$BRIGHTNESS_FILE"
+  notify "Performance Mode" "144 Hz, visuals restored"
 }
 
 case "${1:-toggle}" in
@@ -123,6 +134,13 @@ case "${1:-toggle}" in
   off)
     restore_mode
     ;;
+  sync)
+    if is_on_ac; then
+      [[ -f "$STATE_FILE" ]] && restore_mode || true
+    else
+      apply_battery_mode
+    fi
+    ;;
   toggle)
     if [[ -f "$STATE_FILE" ]]; then
       restore_mode
@@ -131,7 +149,7 @@ case "${1:-toggle}" in
     fi
     ;;
   *)
-    echo "Usage: $0 [on|off|toggle]" >&2
+    echo "Usage: $0 [on|off|sync|toggle]" >&2
     exit 1
     ;;
 esac
